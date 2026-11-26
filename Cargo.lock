@@ -1339,6 +1339,7 @@ dependencies = [
  "byteorder",
  "chrono",
  "clap",
+ "console",
  "derive-new",
  "glob",
  "html_generator",

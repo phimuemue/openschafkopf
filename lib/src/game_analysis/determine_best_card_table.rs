@@ -11,13 +11,13 @@ use std::borrow::Borrow;
 pub const N_COLUMNS : usize = 4;
 
 // crude formatting: treat all numbers as f32, and convert structured input to a plain number table
-#[derive(PartialEq, Clone)]
+#[derive(Debug, PartialEq, Clone)]
 pub struct SOutputLine<T, TplStrategies: TTplStrategies> {
     pub vect: Vec<T>,
     pub perminmaxstrategyatplstrf: SPerMinMaxStrategyGeneric<[(String, f32); N_COLUMNS], TplStrategies>,
 }
 
-#[derive(Clone, /*TODO really needed for array construction?*/Copy)]
+#[derive(Debug, Clone, /*TODO really needed for array construction?*/Copy)]
 pub struct SFormatInfo {
     pub f_min: f32,
     pub f_max: f32,
@@ -31,6 +31,7 @@ impl PartialEq for EGrouping {
     }
 }
 
+#[derive(Debug)]
 pub struct SPayoutStatsTable<T, TplStrategies: TTplStrategies> {
     vecoutputline: Vec<SOutputLine<T, TplStrategies>>,
     perminmaxstrategyaformatinfo: SPerMinMaxStrategyGeneric<[SFormatInfo; N_COLUMNS], TplStrategies>,
