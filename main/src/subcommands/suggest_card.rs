@@ -694,40 +694,43 @@ pub fn print_card_distribution_statistics(
 }
 
 // TODO? can we make this a fn of SPayoutStatsTable?
+fn print_payoutstatstable_description<T: std::fmt::Display, TplStrategies: TTplStrategies>(
+    payoutstatstable: &SPayoutStatsTable<T, TplStrategies>,
+) {
+    println!("\nInterpreting a line of the following table (taking the first line as an example):");
+    let SOutputLine{vect, perminmaxstrategyatplstrf} = &payoutstatstable.output_lines()[0];
+    println!("If you play {}, then:", vect.iter().join(" or "));
+    for (i_strategy, (emmstrategy, atplstrf)) in perminmaxstrategyatplstrf.via_accessors().into_iter().enumerate() {
+        let astr = atplstrf.clone().map(|tplstrf| tplstrf.0);
+        let [str_payout_min, str_payout_avg, str_payout_max, str_stats] = &astr;
+        println!("* Columns {i_strategy_1_based}.1 to {i_strategy_1_based}.{n_subcolumns} show tell what happens if all other players play {str_play}:",
+            i_strategy_1_based = i_strategy + 1,
+            n_subcolumns = astr.len(),
+            str_play = match emmstrategy {
+                EMinMaxStrategy::MinMin => "adversarially and you play pessimal",
+                EMinMaxStrategy::MaxMin => "adversarially",
+                EMinMaxStrategy::MaxSelfishMin => "optimally for themselves, in disfavor of you in case of doubt",
+                EMinMaxStrategy::MaxSelfishMax => "optimally for themselves, in favor of you in case of doubt",
+                EMinMaxStrategy::Max => "optimally for you",
+            },
+        );
+        println!("  * In the worst case (over all generated card distributions), you can enforce a payout of {str_payout_min}");
+        println!("  * On average (over all generated card distributions), you can enforce a payout of {str_payout_avg}");
+        println!("  * In the best case (over all generated card distributions), you can enforce a payout of {str_payout_max}");
+        println!("  * {str_stats} shows the number of games lost[/zero-payout]/won (percentage not lost)");
+    }
+    println!();
+}
+
+// TODO? can we make this a fn of SPayoutStatsTable?
 fn print_payoutstatstable<T: std::fmt::Display, TplStrategies: TTplStrategies>(
     payoutstatstable: &SPayoutStatsTable<T, TplStrategies>,
-    b_print_table_description_before_table: bool,
     fn_mark_played: impl Fn(&T)->bool,
 ) {
-    let slcoutputline = &payoutstatstable.output_lines();
-    if b_print_table_description_before_table { // TODO? only for second-level verbosity
-        println!("\nInterpreting a line of the following table (taking the first line as an example):");
-        let SOutputLine{vect, perminmaxstrategyatplstrf} = &slcoutputline[0];
-        println!("If you play {}, then:", vect.iter().join(" or "));
-        for (i_strategy, (emmstrategy, atplstrf)) in perminmaxstrategyatplstrf.via_accessors().into_iter().enumerate() {
-            let astr = atplstrf.clone().map(|tplstrf| tplstrf.0);
-            let [str_payout_min, str_payout_avg, str_payout_max, str_stats] = &astr;
-            println!("* Columns {i_strategy_1_based}.1 to {i_strategy_1_based}.{n_subcolumns} show tell what happens if all other players play {str_play}:",
-                i_strategy_1_based = i_strategy + 1,
-                n_subcolumns = astr.len(),
-                str_play = match emmstrategy {
-                    EMinMaxStrategy::MinMin => "adversarially and you play pessimal",
-                    EMinMaxStrategy::MaxMin => "adversarially",
-                    EMinMaxStrategy::MaxSelfishMin => "optimally for themselves, in disfavor of you in case of doubt",
-                    EMinMaxStrategy::MaxSelfishMax => "optimally for themselves, in favor of you in case of doubt",
-                    EMinMaxStrategy::Max => "optimally for you",
-                },
-            );
-            println!("  * In the worst case (over all generated card distributions), you can enforce a payout of {str_payout_min}");
-            println!("  * On average (over all generated card distributions), you can enforce a payout of {str_payout_avg}");
-            println!("  * In the best case (over all generated card distributions), you can enforce a payout of {str_payout_max}");
-            println!("  * {str_stats} shows the number of games lost[/zero-payout]/won (percentage not lost)");
-        }
-        println!();
-    }
     // TODO interface should probably output payout interval per card
     let mut vecstr_id = Vec::new();
     let mut n_width_id = 0;
+    let slcoutputline = &payoutstatstable.output_lines();
     for outputline in slcoutputline.iter() {
         let str_id = outputline.vect.iter()
             .map(|t| if fn_mark_played(t) {
@@ -1086,7 +1089,6 @@ fn run_internal<
                                 .collect(),
                             /*b_group*/false,
                         ),
-                        /*b_print_table_description_before_table*/false,
                         /*fn_mark_played*/|_str_card| false, // TODO Mark played card in intermediate result
                     );
                 }
@@ -1136,9 +1138,11 @@ fn run_internal<
             &determinebestcardresult,
             rules,
         );
+        if b_verbose {
+            print_payoutstatstable_description(&payoutstatstable); // TODO only second-level verbosity?
+        }
         print_payoutstatstable(
             &payoutstatstable,
-            /*b_print_table_description_before_table*/b_verbose,
             /*fn_mark_played*/|card| Some(*card)==ocard_played,
         );
         println!("-----");
@@ -1147,7 +1151,6 @@ fn run_internal<
                 vec![("no-details", determinebestcardresult.t_combined)],
                 /*b_group*/false,
             ),
-            /*b_print_table_description_before_table*/false,
             /*fn_mark_played*/|_| false, // Do not mark played card in "combined" line
         );
         print_inspection_results(
