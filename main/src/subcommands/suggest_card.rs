@@ -1,6 +1,7 @@
 use openschafkopf_lib::{
     ai::{*, handiterators::*, gametree::*, stichoracle::SFilterByOracle},
     rules::{
+        FnConvertPointsAsPayout,
         SRules,
         SDisplayRules,
         TRules,
@@ -316,7 +317,7 @@ pub fn with_common_args<FnWithArgs>(
     where
         for<'rules> FnWithArgs: FnMut(
             Box<dyn Iterator<Item=EnumMap<EPlayerIndex, SHand>>+Send+'rules>,
-            &'rules SRules,
+            (&'rules SRules, Option<FnConvertPointsAsPayout>),
             &SStichSequence,
             Option<ECard>/*ocard_played*/,
             &EnumMap<EPlayerIndex, SHand>, // TODO? Good idea? Could this simply given by itahand?
@@ -398,6 +399,19 @@ pub fn with_common_args<FnWithArgs>(
                         },
                     );
                 }
+                let (rules, ofn_payout_to_points) = if clapmatches.is_present("points") {
+                    if let Some((rules, fn_payout_to_points)) = rules.points_as_payout() {
+                        (rules, Some(fn_payout_to_points))
+                    } else {
+                        if b_verbose {
+                            println!("Rules {} do not support point based variant.", SDisplayRules::new(rules, /*b_include_playerindex*/false));
+                        }
+                        (rules.clone(), None)
+                    }
+                } else {
+                    (rules.clone(), None)
+                };
+                let rules = &rules;
                 fn_with_args(
                     Box::new(
                         #[allow(clippy::redundant_closure_call)]
@@ -438,7 +452,7 @@ pub fn with_common_args<FnWithArgs>(
                             )
                         })
                     ),
-                    rules,
+                    (rules, ofn_payout_to_points),
                     &stichseq,
                     ocard_played,
                     &ahand_with_holes,
@@ -1310,25 +1324,7 @@ pub fn run(clapmatches: &clap::ArgMatches) -> Result<(), Error> {
     };
     with_common_args(
         clapmatches,
-        |itahand, rules, stichseq, ocard_played, ahand_fixed_with_holes, epi_position, expensifiers, b_verbose| {
-            let otplrulesfn_points_as_payout = if clapmatches.is_present("points") {
-                if let Some(tplrulesfn_points_as_payout) = rules.points_as_payout() {
-                    Some(tplrulesfn_points_as_payout)
-                } else {
-                    if b_verbose {
-                        println!("Rules {} do not support point based variant.", SDisplayRules::new(rules, /*b_include_playerindex*/false));
-                    }
-                    None
-                }
-            } else {
-                None
-            };
-            let rules = if let Some((rules, _fn_payout_to_points)) = &otplrulesfn_points_as_payout {
-                rules.clone()
-            } else {
-                rules.clone()
-            };
-            let rules = &rules;
+        |itahand, (rules, ofn_payout_to_points), stichseq, ocard_played, ahand_fixed_with_holes, epi_position, expensifiers, b_verbose| {
             if clapmatches.is_present("no-gametree") {
                 // TODO can/should we do something with ocard_played?
                 let mut inspectionstatistics = SInspectionStatistics::new(&vecconstraint, stichseq, rules);
@@ -1343,7 +1339,7 @@ pub fn run(clapmatches: &clap::ArgMatches) -> Result<(), Error> {
                 print_inspection_results(b_verbose, inspectionstatistics);
             } else {
                 let fn_human_readable_payout = |stichseq: &SStichSequence, ahand: &EnumMap<EPlayerIndex, SHand>, epi_position: EPlayerIndex, n_payout: isize| -> isize {
-                    if let Some((_rules, fn_payout_to_points)) = &otplrulesfn_points_as_payout {
+                    if let Some(fn_payout_to_points) = ofn_payout_to_points.as_ref() {
                         fn_payout_to_points(
                             &SRuleStateCacheFixed::new(ahand, stichseq),
                             epi_position,
