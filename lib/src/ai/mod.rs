@@ -295,7 +295,7 @@ pub fn determine_best_card<
     OFilterAllowedCards: Into<Option<FilterAllowedCards>>,
 >(
     stichseq: &'stichseq SStichSequence,
-    itahand: Box<dyn Iterator<Item=EnumMap<EPlayerIndex, SHand>> + Send + 'stichseq>,
+    itahand: impl Iterator<Item=EnumMap<EPlayerIndex, SHand>> + Send + 'stichseq,
     fn_make_filter: impl Fn(&SStichSequence, &EnumMap<EPlayerIndex, SHand>)->OFilterAllowedCards + std::marker::Sync,
     fn_make_foreachsnapshot: &(dyn Fn(&SStichSequence, &EnumMap<EPlayerIndex, SHand>) -> SMinReachablePayoutBase<'rules, Pruner, TplStrategies, AlphaBetaPruner> + std::marker::Sync),
     fn_snapshotcache: impl Fn(&SRuleStateCacheFixed) -> Option<SnapshotCache> + std::marker::Sync,

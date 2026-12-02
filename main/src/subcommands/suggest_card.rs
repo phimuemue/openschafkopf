@@ -365,7 +365,6 @@ pub fn with_common_args<FnWithArgs>(
     assert!(!vecotplconstraintstr.is_empty());
     assert!(vecotplconstraintstr.iter().map(Option::is_some).all_equal());
     let b_verbose = clapmatches.is_present("verbose");
-    let n_repeat_hand = clapmatches.value_of("repeat_hands").unwrap_or("1").parse()?;
     for_each_game_situation( clapmatches, b_verbose, |
         (ahand_with_holes, str_ahand, b_explicitly_given_single_ahand),
         (rules, b_explicitly_given_single_rules),
@@ -445,12 +444,6 @@ pub fn with_common_args<FnWithArgs>(
                                 b_valid
                             }
                         ))
-                        .flat_map(|ahand| {
-                            std::iter::repeat_n(
-                                ahand,
-                                n_repeat_hand,
-                            )
-                        })
                     ),
                     (rules, ofn_payout_to_points),
                     &stichseq,
@@ -988,7 +981,7 @@ fn run_internal<
 
     stichseq: &'stichseq SStichSequence,
     ocard_played: Option<ECard>,
-    itahand: Box<dyn Iterator<Item=EnumMap<EPlayerIndex, SHand>> + Send + 'stichseq>,
+    itahand: impl Iterator<Item=EnumMap<EPlayerIndex, SHand>> + Send + 'stichseq,
     fn_make_filter: impl Fn(&SStichSequence, &EnumMap<EPlayerIndex, SHand>)->OFilterAllowedCards + std::marker::Sync,
 
     fn_alphabetapruner: impl Fn(&SStichSequence, &EnumMap<EPlayerIndex, SHand>)->AlphaBetaPruner + std::marker::Sync,
@@ -1325,9 +1318,16 @@ pub fn run(clapmatches: &clap::ArgMatches) -> Result<(), Error> {
             None
         }
     };
+    let n_repeat_hand = clapmatches.value_of("repeat_hands").unwrap_or("1").parse()?;
     with_common_args(
         clapmatches,
-        |itahand, (rules, ofn_payout_to_points), stichseq, ocard_played, ahand_fixed_with_holes, epi_position, expensifiers, b_verbose| {
+        |itahand_unrepeated, (rules, ofn_payout_to_points), stichseq, ocard_played, ahand_fixed_with_holes, epi_position, expensifiers, b_verbose| {
+            let itahand = itahand_unrepeated.flat_map(|ahand| {
+                std::iter::repeat_n(
+                    ahand,
+                    n_repeat_hand,
+                )
+            });
             if clapmatches.is_present("no-gametree") {
                 // TODO can/should we do something with ocard_played?
                 let mut inspectionstatistics = SInspectionStatistics::new(&vecconstraint, stichseq, rules);

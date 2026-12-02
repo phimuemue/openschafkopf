@@ -150,7 +150,7 @@ fn analyze_game(
         /*fn_before_zugeben*/|game, i_stich, epi_zugeben, card_played| {
             if game.stichseq.remaining_cards_per_hand()[epi_zugeben] <= n_max_remaining_cards {
                 let stichseq = &game.stichseq;
-                let fwd_to_determine_best_card = |epi, itahand| {
+                let fwd_to_determine_best_card = |epi, itahand: Box<dyn Iterator<Item=EnumMap<EPlayerIndex, SHand>> + Send>| {
                     unwrap!(determine_best_card(
                         stichseq,
                         itahand,
