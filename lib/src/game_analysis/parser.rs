@@ -558,8 +558,21 @@ pub fn analyze_sauspiel_json(
     let mut mappositionostr_username = ESauspielPosition::map_from_fn(|_position| None);
     let mut vecposition_doubling = Vec::new();
     let mut vecposition_stoss = Vec::new();
+    let mut vecekurzlang = Vec::new();
 
     for jsonval_sauspieljsonevent in serde_json::from_str::<Vec<serde_json::Value>>(str_json)? {
+        let mut collect_kurzlang_from_first_hand_or_both_hands = |slccard: &[ECard]| {
+            match (
+                EKurzLang::from_cards_per_player(slccard.len()*2),
+                EKurzLang::from_cards_per_player(slccard.len()),
+            ) {
+                (None, None) => {},
+                (Some(ekurzlang), None)|(None, Some(ekurzlang)) => {
+                    vecekurzlang.push(ekurzlang);
+                },
+                (Some(_ekurzlang_lhs), Some(_ekurzlang_rhs)) => panic!(""),
+            }
+        };
         match serde_json::value::from_value(jsonval_sauspieljsonevent) {
             Err(err) => {
                 vecerr.push(err);
@@ -567,11 +580,17 @@ pub fn analyze_sauspiel_json(
             Ok(
                 VSauspielJSONEvent::yourAuthenticationSucceeded{..}
                 | VSauspielJSONEvent::gameStarted{..}
-                | VSauspielJSONEvent::playersGotCards{..} // TODO? derive EKurzLang and aveccard from this
-                | VSauspielJSONEvent::youGotCards{..} // TODO? derive EKurzLang from this
                 | VSauspielJSONEvent::wonTheTrick{..} // TODO? consistency checks
             )
             => {
+            },
+            Ok(VSauspielJSONEvent::youGotCards{cards}) => {
+                collect_kurzlang_from_first_hand_or_both_hands(&cards);
+            },
+            Ok(VSauspielJSONEvent::playersGotCards{cards}) => {
+                for veccard in cards.iter() {
+                    collect_kurzlang_from_first_hand_or_both_hands(veccard);
+                }
             },
             Ok(VSauspielJSONEvent::hasKnocked{position}) => {
                 vecposition_doubling.push(position);
@@ -597,6 +616,8 @@ pub fn analyze_sauspiel_json(
     }
     assert!(vecposition_doubling.iter().all_unique());
     move || -> Result<_,_> {
+        let ekurzlang = *vecekurzlang.iter().all_equal_value()
+            .map_err(|err| format_err!("Could not determine ekurzlang: {:?}", err))?;
         let position_corresponding_to_epi0 = vectplpositioncard_played.first()
             .ok_or_else(|| format_err!("Cannot determine position_corresponding_to_epi0"))
             .map(|(position, _card)| *position)?;
@@ -615,9 +636,6 @@ pub fn analyze_sauspiel_json(
             }
             str_rules
         })?;
-        let ekurzlang = EKurzLang::values()
-            .find(|ekurzlang| ekurzlang.cards_per_player()*EPlayerIndex::SIZE==vectplpositioncard_played.len())
-            .ok_or(format_err!("Could not determine ekurzlang"))?;
         let stichseq = SStichSequence::new_from_cards(
             ekurzlang,
             vectplpositioncard_played.iter().map(|tplpositioncard| tplpositioncard.1),
