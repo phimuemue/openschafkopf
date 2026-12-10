@@ -542,7 +542,7 @@ pub fn analyze_sauspiel_json(
             runners: isize,
             result: isize,
             knockings: usize,
-            contras: usize,
+            contras: Option<usize>, // null for "Zamgworfen"
             announcement: usize,
             // players: [EPlayerRole; EPlayerIndex::SIZE]
         },
