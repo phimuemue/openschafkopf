@@ -505,7 +505,7 @@ pub fn analyze_sauspiel_json(
             // playInstant: bool,
         },
         playersGotCards {
-            cards: Vec<Vec<ECard>>,
+            cards: [Vec<ECard>; EPlayerIndex::SIZE],
         },
         youGotCards {
             cards: Vec<ECard>,
