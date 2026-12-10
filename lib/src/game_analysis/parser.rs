@@ -618,9 +618,22 @@ pub fn analyze_sauspiel_json(
     move || -> Result<_,_> {
         let ekurzlang = *vecekurzlang.iter().all_equal_value()
             .map_err(|err| format_err!("Could not determine ekurzlang: {:?}", err))?;
-        let position_corresponding_to_epi0 = vectplpositioncard_played.first()
-            .ok_or_else(|| format_err!("Cannot determine position_corresponding_to_epi0"))
-            .map(|(position, _card)| *position)?;
+        let position_corresponding_to_epi0 = match vectplpositioncard_played.first() {
+            Some((position, _card)) => *position,
+            None => {
+                if let Ok("Zamgworfen")=resstr_rules_no_playerindex.as_ref().map(String::as_str) {
+                    return Ok((
+                        SGameResultGeneric {
+                            an_payout: EPlayerIndex::map_from_fn(|_epi| 0), // Sauspiel does not do Stock.
+                            stockorgame: VStockOrT::Stock(ekurzlang),
+                        },
+                        EPlayerIndex::map_from_fn(|_epi| None), // TODO Reliably find out usernames
+                    ));
+                } else {
+                    return Err(format_err!("Cannot determine position_corresponding_to_epi0"));
+                }
+            },
+        };
         let position_to_epi = move |position: ESauspielPosition| {
             unwrap!(EPlayerIndex::checked_from_usize(position.wrapped_difference(position_corresponding_to_epi0).0.to_usize()))
         };
