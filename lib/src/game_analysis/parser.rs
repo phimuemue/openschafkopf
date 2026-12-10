@@ -533,7 +533,7 @@ pub fn analyze_sauspiel_json(
         },
         gameResult {
             won: bool,
-            points: isize,
+            points: Option<isize>, // null for "Zamgworfen"
             amount: isize,
             balanceType: isize,
             gameType: String,
