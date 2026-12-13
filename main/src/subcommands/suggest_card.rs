@@ -1017,7 +1017,7 @@ fn run_internal<
         fn_snapshotcache,
         fn_visualizer,
         /*determinebestcardinspect*/(
-            /*FnStartHand*/|i_ahand, ahand: &EnumMap<EPlayerIndex, SHand>| -> (usize, EnumMap<EPlayerIndex, SHand>) {
+            /*FnStartHand*/|&i_ahand: &usize, ahand: &EnumMap<EPlayerIndex, SHand>| -> (usize, EnumMap<EPlayerIndex, SHand>) {
                 (i_ahand, ahand.clone())
             },
             /*FnFinishHand*/|tpliahand: (_, EnumMap<EPlayerIndex, SHand>), mapcardopayoutstats: &EnumMap<ECard, Option<SPerMinMaxStrategyGeneric<SPayoutStats, TplStrategies>>>| {

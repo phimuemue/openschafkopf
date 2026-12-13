@@ -243,34 +243,35 @@ impl SPayoutStats {
 #[derive(Debug)]
 pub struct SCouldNotGenerateValidHands;
 
-pub trait TDetermineBestCardInspect<TplStrategies: TTplStrategies> : std::marker::Sync {
+pub trait TDetermineBestCardInspect<TplStrategies: TTplStrategies, HandEnumerationPayload> : std::marker::Sync {
     type TStart: std::marker::Sync;
-    fn start_hand(&self, i_ahand: usize, ahand: &EnumMap<EPlayerIndex, SHand>)->Self::TStart;
+    fn start_hand(&self, handenumerationpayload: &HandEnumerationPayload, ahand: &EnumMap<EPlayerIndex, SHand>)->Self::TStart;
     fn finish_hand(&self, _start: Self::TStart, _mapcardpayoutstats: &EnumMap<ECard, Option<SPerMinMaxStrategyGeneric<SPayoutStats, TplStrategies>>>) {}
     fn start_card(&self, _start: &Self::TStart, _card: ECard) {}
     fn finish_card(&self, _start: &Self::TStart, _card: ECard) {}
 }
-impl<TplStrategies: TTplStrategies> TDetermineBestCardInspect<TplStrategies> for () {
+impl<TplStrategies: TTplStrategies, HandEnumerationPayload> TDetermineBestCardInspect<TplStrategies, HandEnumerationPayload> for () {
     type TStart = ();
-    fn start_hand(&self, _i_ahand: usize, _ahand: &EnumMap<EPlayerIndex, SHand>)->Self::TStart {}
+    fn start_hand(&self, _handenumerationpayload: &HandEnumerationPayload, _ahand: &EnumMap<EPlayerIndex, SHand>)->Self::TStart {}
 }
 impl<
     TplStrategies: TTplStrategies,
+    HandEnumerationPayload,
     TStart: std::marker::Sync,
     FnStartHand,
     FnFinishHand,
     FnStartCard,
     FnFinishCard,
-> TDetermineBestCardInspect<TplStrategies> for (FnStartHand, FnFinishHand, FnStartCard, FnFinishCard)
+> TDetermineBestCardInspect<TplStrategies, HandEnumerationPayload> for (FnStartHand, FnFinishHand, FnStartCard, FnFinishCard)
     where
-        for<'a> FnStartHand: Fn(usize, &'a EnumMap<EPlayerIndex, SHand>)->TStart + std::marker::Sync,
+        for<'a> FnStartHand: Fn(&'a HandEnumerationPayload, &'a EnumMap<EPlayerIndex, SHand>)->TStart + std::marker::Sync,
         for<'a> FnFinishHand: Fn(TStart, &'a EnumMap<ECard, Option<SPerMinMaxStrategyGeneric<SPayoutStats, TplStrategies>>>) + std::marker::Sync,
         for<'a> FnStartCard: Fn(&'a TStart, ECard) + std::marker::Sync,
         for<'a> FnFinishCard: Fn(&'a TStart, ECard) + std::marker::Sync,
 {
     type TStart = TStart;
-    fn start_hand(&self, i_ahand: usize, ahand: &EnumMap<EPlayerIndex, SHand>)->Self::TStart {
-        (self.0)(i_ahand, ahand)
+    fn start_hand(&self, handenumerationpayload: &HandEnumerationPayload, ahand: &EnumMap<EPlayerIndex, SHand>)->Self::TStart {
+        (self.0)(handenumerationpayload, ahand)
     }
     fn finish_hand(&self, start: Self::TStart, mapcardpayoutstats: &EnumMap<ECard, Option<SPerMinMaxStrategyGeneric<SPayoutStats, TplStrategies>>>) {
         (self.1)(start, mapcardpayoutstats)
@@ -300,7 +301,7 @@ pub fn determine_best_card<
     fn_make_foreachsnapshot: &(dyn Fn(&SStichSequence, &EnumMap<EPlayerIndex, SHand>) -> SMinReachablePayoutBase<'rules, Pruner, TplStrategies, AlphaBetaPruner> + std::marker::Sync),
     fn_snapshotcache: impl Fn(&SRuleStateCacheFixed) -> Option<SnapshotCache> + std::marker::Sync,
     fn_visualizer: impl Fn(usize, &EnumMap<EPlayerIndex, SHand>, Option<ECard>) -> SnapshotVisualizer + std::marker::Sync,
-    determinebestcardinspect: impl TDetermineBestCardInspect<TplStrategies>,
+    determinebestcardinspect: impl TDetermineBestCardInspect<TplStrategies, /*HandEnumerationPayload*/usize>,
     fn_payout: &(impl Fn(&SStichSequence, &EnumMap<EPlayerIndex, SHand>, isize)->isize + Sync),
 ) -> Result<SDetermineBestCardResult<SPerMinMaxStrategyGeneric<SPayoutStats, TplStrategies>>, SCouldNotGenerateValidHands>
 {
@@ -314,7 +315,7 @@ pub fn determine_best_card<
         .enumerate()
         .par_bridge() // TODO can we derive a true parallel iterator?
         .for_each(|(i_ahand, ahand)| {
-            let inspectbeforehandresult = determinebestcardinspect.start_hand(i_ahand, &ahand);
+            let inspectbeforehandresult = determinebestcardinspect.start_hand(&i_ahand, &ahand);
             let mapcardooutput_per_ahand = Arc::new(Mutex::new(ECard::map_from_fn(|_| None)));
             let foreachsnapshot = fn_make_foreachsnapshot(stichseq, &ahand);
             foreachsnapshot.rules.all_allowed_cards(
