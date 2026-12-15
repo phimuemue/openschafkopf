@@ -1353,7 +1353,7 @@ pub fn run(clapmatches: &clap::ArgMatches) -> Result<(), Error> {
                 };
                 // we are interested in payout => single-card-optimization useless
                 macro_rules! forward{(
-                    (($($func_filter_allowed_cards_ty: tt)*), $func_filter_allowed_cards: expr),
+                    ($func_filter_allowed_cards: expr),
                     ($pruner:ident),
                     ($TplStrategies:ident, $fn_alphabetapruner:expr,),
                     $fn_visualizer: expr,
@@ -1389,22 +1389,21 @@ pub fn run(clapmatches: &clap::ArgMatches) -> Result<(), Error> {
                 cartesian_match!(
                     forward,
                     match (oebranching) {
-                        None => ((_), SNoFilter::factory()),
-                        Some(VBranching::Branching(n_lo, n_hi)) => ((_), {
+                        None => (SNoFilter::factory()),
+                        Some(VBranching::Branching(n_lo, n_hi)) => ({
                             let n_lo = n_lo.max(1);
                             SBranchingFactor::factory(n_lo, n_hi.max(n_lo+1))
                         }),
                         Some(VBranching::Equivalent(n_until_stichseq_len)) => (
-                            (_),
                             equivalent_cards_filter(
                                 n_until_stichseq_len,
                                 rules.equivalent_when_on_same_hand(),
                             )
                         ),
-                        Some(VBranching::Oracle) => ((SFilterByOracle), |stichseq, ahand| {
+                        Some(VBranching::Oracle) => (|stichseq, ahand| {
                             SFilterByOracle::new(rules, ahand, stichseq)
                         }),
-                        Some(VBranching::OnePerWinnerIndex(oepi_unfiltered)) => ((_), |_stichseq, _ahand| {
+                        Some(VBranching::OnePerWinnerIndex(oepi_unfiltered)) => (|_stichseq, _ahand| {
                             Some(SFilterOnePerWinnerIndex::new(
                                 oepi_unfiltered,
                                 rules,
