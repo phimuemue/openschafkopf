@@ -287,6 +287,7 @@ impl<
 pub fn determine_best_card<
     'stichseq,
     'rules,
+    ItAHand: Iterator + Send + 'stichseq, AHandComponentIndex, // TODO Eliminate AHandComponentIndex
     FilterAllowedCards: TFilterAllowedCards,
     TplStrategies: TTplStrategies,
     AlphaBetaPruner: TAlphaBetaPruner+Sync,
@@ -295,7 +296,7 @@ pub fn determine_best_card<
     SnapshotVisualizer: TSnapshotVisualizer<<SMinReachablePayoutBase<'rules, Pruner, TplStrategies, AlphaBetaPruner> as TForEachSnapshot>::Output>,
 >(
     stichseq: &'stichseq SStichSequence,
-    itahand: impl Iterator<Item=EnumMap<EPlayerIndex, SHand>> + Send + 'stichseq,
+    itahand: ItAHand,
     fn_make_filter: impl Fn(&SStichSequence, &EnumMap<EPlayerIndex, SHand>)->Option<FilterAllowedCards> + std::marker::Sync,
     fn_make_foreachsnapshot: &(dyn Fn(&SStichSequence, &EnumMap<EPlayerIndex, SHand>) -> SMinReachablePayoutBase<'rules, Pruner, TplStrategies, AlphaBetaPruner> + std::marker::Sync),
     fn_snapshotcache: impl Fn(&SRuleStateCacheFixed) -> Option<SnapshotCache> + std::marker::Sync,
@@ -303,6 +304,8 @@ pub fn determine_best_card<
     determinebestcardinspect: impl TDetermineBestCardInspect<TplStrategies, /*HandEnumerationPayload*/usize>,
     fn_payout: &(impl Fn(&SStichSequence, &EnumMap<EPlayerIndex, SHand>, isize)->isize + Sync),
 ) -> Result<SDetermineBestCardResult<SPerMinMaxStrategyGeneric<SPayoutStats, TplStrategies>>, SCouldNotGenerateValidHands>
+    where
+        ItAHand::Item: ContainsComponentOfType<EnumMap<EPlayerIndex, SHand>, AHandComponentIndex> + Send,
 {
     let mapcardooutput = Arc::new(Mutex::new(
         // aggregate n_payout per card in some way
@@ -313,7 +316,8 @@ pub fn determine_best_card<
     itahand
         .enumerate()
         .par_bridge() // TODO can we derive a true parallel iterator?
-        .for_each(|(i_ahand, ahand)| {
+        .for_each(|(i_ahand, ahand_)| {
+            let ahand = ahand_.get_component_of_type();
             let inspectbeforehandresult = determinebestcardinspect.start_hand(&i_ahand, &ahand);
             let mapcardooutput_per_ahand = Arc::new(Mutex::new(ECard::map_from_fn(|_| None)));
             let foreachsnapshot = fn_make_foreachsnapshot(stichseq, &ahand);
