@@ -1,26 +1,26 @@
 pub struct TupleIndex<const I: usize>;
 
-pub trait InternalGetByType<T, Index> {
+pub trait ContainsComponentOfType<T, Index> {
     fn internal_get_by_type(self) -> T;
     fn get_ref_by_type(&self) -> &T;
 }
 pub trait GetByType {
     fn get_by_type<T, Index>(self) -> T
-        where Self: InternalGetByType<T, Index> + Sized
+        where Self: ContainsComponentOfType<T, Index> + Sized
     {
         get_by_type::<T, Index>(self)
     }
     fn get_ref_by_type<T, Index>(&self) -> &T
-        where Self: InternalGetByType<T, Index> + Sized
+        where Self: ContainsComponentOfType<T, Index> + Sized
     {
         get_ref_by_type::<T, Index>(self)
     }
 }
 
-pub fn get_by_type<T, Index>(tuple: impl InternalGetByType<T, Index>) -> T { // TODO eliminate Index
+pub fn get_by_type<T, Index>(tuple: impl ContainsComponentOfType<T, Index>) -> T { // TODO eliminate Index
     tuple.internal_get_by_type()
 }
-pub fn get_ref_by_type<T, Index>(tuple: &impl InternalGetByType<T, Index>) -> &T { // TODO eliminate Index
+pub fn get_ref_by_type<T, Index>(tuple: &impl ContainsComponentOfType<T, Index>) -> &T { // TODO eliminate Index
     tuple.get_ref_by_type()
 }
 
@@ -34,7 +34,7 @@ macro_rules! impl_for_tuples_of_certain_length {
     };
     (@p1 [$($pre:ident)*] []) => {};
     (@p1 [$($pre:ident)*] [$cur:ident $($post:ident)*]) => {
-        impl<$($pre,)* $cur, $($post,)*> InternalGetByType<$cur, TupleIndex<{ 0 $(+ ignore_ident!($pre, 1))* }>> for ($($pre,)* $cur, $($post,)*) {
+        impl<$($pre,)* $cur, $($post,)*> ContainsComponentOfType<$cur, TupleIndex<{ 0 $(+ ignore_ident!($pre, 1))* }>> for ($($pre,)* $cur, $($post,)*) {
             fn internal_get_by_type(self) -> $cur {
                 let ($(ignore_ident!($pre, _),)* x, $(ignore_ident!($post, _),)*) = self;
                 x
