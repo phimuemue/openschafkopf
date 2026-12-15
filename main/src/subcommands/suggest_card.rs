@@ -970,7 +970,6 @@ fn run_internal<
     Pruner: TPruner+Sync,
     SnapshotCache: TSnapshotCache<<SMinReachablePayoutBase<'rules, Pruner, TplStrategies, AlphaBetaPruner> as TForEachSnapshot>::Output>,
     SnapshotVisualizer: TSnapshotVisualizer<<SMinReachablePayoutBase<'rules, Pruner, TplStrategies, AlphaBetaPruner> as TForEachSnapshot>::Output>,
-    OFilterAllowedCards: Into<Option<FilterAllowedCards>>,
 >(
     b_verbose: bool,
     clapmatches: &clap::ArgMatches,
@@ -982,7 +981,7 @@ fn run_internal<
     stichseq: &'stichseq SStichSequence,
     ocard_played: Option<ECard>,
     itahand: impl Iterator<Item=EnumMap<EPlayerIndex, SHand>> + Send + 'stichseq,
-    fn_make_filter: impl Fn(&SStichSequence, &EnumMap<EPlayerIndex, SHand>)->OFilterAllowedCards + std::marker::Sync,
+    fn_make_filter: impl Fn(&SStichSequence, &EnumMap<EPlayerIndex, SHand>)->Option<FilterAllowedCards> + std::marker::Sync,
 
     fn_alphabetapruner: impl Fn(&SStichSequence, &EnumMap<EPlayerIndex, SHand>)->AlphaBetaPruner + std::marker::Sync,
 
@@ -1359,7 +1358,7 @@ pub fn run(clapmatches: &clap::ArgMatches) -> Result<(), Error> {
                     ($TplStrategies:ident, $fn_alphabetapruner:expr,),
                     $fn_visualizer: expr,
                 ) => {{ // TODORUST generic closures
-                    run_internal::<$($func_filter_allowed_cards_ty)*,$TplStrategies,_,$pruner,_,_,_>( // TODO avoid explicit types
+                    run_internal::<_,$TplStrategies,_,$pruner,_,_>( // TODO avoid explicit types
                         b_verbose,
                         clapmatches,
                         ahand_fixed_with_holes,
@@ -1406,10 +1405,10 @@ pub fn run(clapmatches: &clap::ArgMatches) -> Result<(), Error> {
                             SFilterByOracle::new(rules, ahand, stichseq)
                         }),
                         Some(VBranching::OnePerWinnerIndex(oepi_unfiltered)) => ((_), |_stichseq, _ahand| {
-                            SFilterOnePerWinnerIndex::new(
+                            Some(SFilterOnePerWinnerIndex::new(
                                 oepi_unfiltered,
                                 rules,
-                            )
+                            ))
                         }),
                     },
                     match (clapmatches.value_of("prune")) {

@@ -531,7 +531,7 @@ fn epi_to_sauspiel_position(epi: EPlayerIndex) -> usize {
 }
 
 fn determine_best_card_sauspiel(ahand: EnumMap<EPlayerIndex, SHand>, stichseq: &SStichSequence, epi: EPlayerIndex, rules: &SRules, expensifiers: &SExpensifiers) -> SDetermineBestCardResult<SPerMinMaxStrategyGeneric<SPayoutStats, STplStrategiesOnlyMaxSelfishMin>> {
-    unwrap!(determine_best_card::<SFilterByOracle,_,_,_,_,_,_>(
+    unwrap!(determine_best_card(
         stichseq,
         Box::new(std::iter::once(ahand)) as Box<_>,
         /*fn_filter*/|stichseq, ahand| {

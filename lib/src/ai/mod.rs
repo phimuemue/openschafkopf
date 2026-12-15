@@ -293,11 +293,10 @@ pub fn determine_best_card<
     Pruner: TPruner+Sync,
     SnapshotCache: TSnapshotCache<<SMinReachablePayoutBase<'rules, Pruner, TplStrategies, AlphaBetaPruner> as TForEachSnapshot>::Output>,
     SnapshotVisualizer: TSnapshotVisualizer<<SMinReachablePayoutBase<'rules, Pruner, TplStrategies, AlphaBetaPruner> as TForEachSnapshot>::Output>,
-    OFilterAllowedCards: Into<Option<FilterAllowedCards>>,
 >(
     stichseq: &'stichseq SStichSequence,
     itahand: impl Iterator<Item=EnumMap<EPlayerIndex, SHand>> + Send + 'stichseq,
-    fn_make_filter: impl Fn(&SStichSequence, &EnumMap<EPlayerIndex, SHand>)->OFilterAllowedCards + std::marker::Sync,
+    fn_make_filter: impl Fn(&SStichSequence, &EnumMap<EPlayerIndex, SHand>)->Option<FilterAllowedCards> + std::marker::Sync,
     fn_make_foreachsnapshot: &(dyn Fn(&SStichSequence, &EnumMap<EPlayerIndex, SHand>) -> SMinReachablePayoutBase<'rules, Pruner, TplStrategies, AlphaBetaPruner> + std::marker::Sync),
     fn_snapshotcache: impl Fn(&SRuleStateCacheFixed) -> Option<SnapshotCache> + std::marker::Sync,
     fn_visualizer: impl Fn(usize, &EnumMap<EPlayerIndex, SHand>, Option<ECard>) -> SnapshotVisualizer + std::marker::Sync,
@@ -431,9 +430,9 @@ impl TFilterAllowedCards for SBranchingFactor {
     }
 }
 impl SBranchingFactor {
-    pub fn factory(n_lo: usize, n_hi: usize) -> impl Fn(&SStichSequence, &EnumMap<EPlayerIndex, SHand>)->Self {
+    pub fn factory(n_lo: usize, n_hi: usize) -> impl Fn(&SStichSequence, &EnumMap<EPlayerIndex, SHand>)->Option<Self> {
         assert!(n_lo < n_hi);
-        move |_,_| Self {intvln: SInterval::from_raw([n_lo, n_hi])}
+        move |_,_| Some(Self {intvln: SInterval::from_raw([n_lo, n_hi])})
     }
 }
 

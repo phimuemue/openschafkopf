@@ -193,8 +193,8 @@ impl TFilterAllowedCards for SFilterOnePerWinnerIndex<'_> {
 
 pub struct SNoFilter;
 impl SNoFilter {
-    pub fn factory() -> impl Fn(&SStichSequence, &EnumMap<EPlayerIndex, SHand>)->Self {
-        |_,_| SNoFilter
+    pub fn factory() -> impl Fn(&SStichSequence, &EnumMap<EPlayerIndex, SHand>)->Option<Self> {
+        |_,_| None
     }
 }
 impl TFilterAllowedCards for SNoFilter {
@@ -240,12 +240,11 @@ impl<T> TSnapshotCache<T> for Box<dyn TSnapshotCache<T>> {
 pub fn explore_snapshots<
     ForEachSnapshot,
     FilterAllowedCards: TFilterAllowedCards,
-    OFilterAllowedCards: Into<Option<FilterAllowedCards>>,
     SnapshotCache: TSnapshotCache<ForEachSnapshot::Output>,
 >(
     (ahand, stichseq): (&mut EnumMap<EPlayerIndex, SHand>, &mut SStichSequence),
     rules: &SRules,
-    fn_make_filter: &impl Fn(&SStichSequence, &EnumMap<EPlayerIndex, SHand>)->OFilterAllowedCards,
+    fn_make_filter: &impl Fn(&SStichSequence, &EnumMap<EPlayerIndex, SHand>)->Option<FilterAllowedCards>,
     foreachsnapshot: &ForEachSnapshot,
     fn_snapshotcache: &impl Fn(&SRuleStateCacheFixed) -> Option<SnapshotCache>,
     snapshotvisualizer: &mut impl TSnapshotVisualizer<ForEachSnapshot::Output>,
@@ -270,7 +269,7 @@ pub fn explore_snapshots<
         )
     }}}
     cartesian_match!(forward,
-        match (fn_make_filter(stichseq, ahand).into()) {
+        match (fn_make_filter(stichseq, ahand)) {
             Some(mut func_filter_allowed_cards) => (&mut func_filter_allowed_cards),
             None => (/*func_filter_allowed_cards*/&mut SNoFilter),
         },
@@ -1008,7 +1007,7 @@ impl TFilterAllowedCards for SFilterEquivalentCards {
 pub fn equivalent_cards_filter(
     n_until_stichseq_len: usize,
     cardspartition: SCardsPartition,
-) -> impl Fn(&SStichSequence, &EnumMap<EPlayerIndex, SHand>)->SFilterEquivalentCards {
+) -> impl Fn(&SStichSequence, &EnumMap<EPlayerIndex, SHand>)->Option<SFilterEquivalentCards> {
     move |stichseq, _ahand| {
         let mut filterequivalentcards = SFilterEquivalentCards {
             cardspartition: cardspartition.clone(),
@@ -1017,6 +1016,6 @@ pub fn equivalent_cards_filter(
         for stich in stichseq.completed_stichs() {
             filterequivalentcards.internal_register_stich(SFullStich::new(stich));
         }
-        filterequivalentcards
+        Some(filterequivalentcards)
     }
 }
