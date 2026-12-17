@@ -986,7 +986,7 @@ fn run_internal<
     fn_alphabetapruner: impl Fn(&SStichSequence, &EnumMap<EPlayerIndex, SHand>)->AlphaBetaPruner + std::marker::Sync,
 
     fn_snapshotcache: impl Fn(&SRuleStateCacheFixed) -> Option<SnapshotCache> + std::marker::Sync,
-    fn_visualizer: impl Fn(usize, &EnumMap<EPlayerIndex, SHand>, Option<ECard>) -> SnapshotVisualizer + std::marker::Sync,
+    fn_visualizer: impl Fn(&(usize, EnumMap<EPlayerIndex, SHand>), Option<ECard>) -> SnapshotVisualizer + std::marker::Sync,
     fn_payout: &(impl Fn(&SStichSequence, &EnumMap<EPlayerIndex, SHand>, isize)->isize + Sync),
     slcconstraint: &[SConstraint],
 ) -> Result<(), SCouldNotGenerateValidHands>
@@ -1005,7 +1005,7 @@ fn run_internal<
     };
     let determinebestcardresult = determine_best_card(
         stichseq,
-        itahand,
+        itahand.enumerate(),
         fn_make_filter,
         /*fn_make_foreachsnapshot*/&|stichseq, ahand| <SMinReachablePayoutBase<Pruner, TplStrategies, _>>::new_with_pruner(
             rules,
@@ -1016,8 +1016,8 @@ fn run_internal<
         fn_snapshotcache,
         fn_visualizer,
         /*determinebestcardinspect*/(
-            /*FnStartHand*/|&i_ahand: &usize, ahand: &EnumMap<EPlayerIndex, SHand>| -> (usize, EnumMap<EPlayerIndex, SHand>) {
-                (i_ahand, ahand.clone())
+            /*FnStartHand*/|(i_ahand, ahand): &(usize, EnumMap<EPlayerIndex, SHand>)| -> (usize, EnumMap<EPlayerIndex, SHand>) {
+                (*i_ahand, ahand.clone())
             },
             /*FnFinishHand*/|tpliahand: (_, EnumMap<EPlayerIndex, SHand>), mapcardopayoutstats: &EnumMap<ECard, Option<SPerMinMaxStrategyGeneric<SPayoutStats, TplStrategies>>>| {
                 unwrap!(inspectionstatistics.lock()).update_inspection_statistics(

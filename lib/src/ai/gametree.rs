@@ -29,10 +29,10 @@ pub trait TSnapshotVisualizer<Output> {
 }
 
 
-pub fn visualizer_factory<'rules>(path: std::path::PathBuf, rules: &'rules SRules, epi: EPlayerIndex) -> impl Fn(usize, &EnumMap<EPlayerIndex, SHand>, Option<ECard>) -> SForEachSnapshotHTMLVisualizer<'rules> {
+pub fn visualizer_factory<'rules>(path: std::path::PathBuf, rules: &'rules SRules, epi: EPlayerIndex) -> impl Fn(&(usize, EnumMap<EPlayerIndex, SHand>), Option<ECard>) -> SForEachSnapshotHTMLVisualizer<'rules> {
     unwrap!(std::fs::create_dir_all(&path));
     unwrap!(crate::game_analysis::generate_html_auxiliary_files(&path));
-    move |i_ahand, ahand, ocard| {
+    move |(i_ahand, ahand), ocard| {
         let path_abs = path.join(
             std::path::Path::new(&format!("{}", chrono::Local::now().format("%Y%m%d%H%M%S")))
                 .join(format!("{}_{}{}.html",
@@ -135,8 +135,8 @@ pub fn player_table_ahand<'a, HtmlAttributeOrChildCard: html_generator::Attribut
 
 pub struct SNoVisualization;
 impl SNoVisualization {
-    pub fn factory() -> impl Fn(usize, &EnumMap<EPlayerIndex, SHand>, Option<ECard>)->Self + std::marker::Sync {
-        |_,_,_| Self
+    pub fn factory<ContainsComponentOfTypeAHand>() -> impl Fn(&ContainsComponentOfTypeAHand, Option<ECard>)->Self + std::marker::Sync {
+        |_,_| Self
     }
 }
 impl<Output> TSnapshotVisualizer<Output> for SNoVisualization {

@@ -83,7 +83,7 @@ impl SAi {
     pub fn suggest_card<SnapshotVisualizer: TSnapshotVisualizer<SMaxMinMaxSelfishMin<EnumMap<EPlayerIndex, isize>>>, Ruleset, GameAnnouncements, DetermineRules>(
         &self,
         game: &SGameGeneric<Ruleset, GameAnnouncements, DetermineRules>,
-        fn_visualizer: impl Fn(usize, &EnumMap<EPlayerIndex, SHand>, Option<ECard>) -> SnapshotVisualizer + std::marker::Sync,
+        fn_visualizer: impl Fn(&(usize, EnumMap<EPlayerIndex, SHand>), Option<ECard>) -> SnapshotVisualizer + std::marker::Sync,
     ) -> ECard {
         let rules = &game.rules;
         let stichseq = &game.stichseq;
@@ -107,7 +107,7 @@ impl SAi {
             ) => {{ // TODORUST generic closures
                 determine_best_card(
                     &stichseq,
-                    Box::new($itahand) as Box<_>,
+                    Box::new($itahand.enumerate()) as Box<_>,
                     $func_filter_allowed_cards,
                     &|_stichseq, _ahand| <$foreachsnapshot>::new(
                         rules,
@@ -243,35 +243,35 @@ impl SPayoutStats {
 #[derive(Debug)]
 pub struct SCouldNotGenerateValidHands;
 
-pub trait TDetermineBestCardInspect<TplStrategies: TTplStrategies, HandEnumerationPayload> : std::marker::Sync {
+pub trait TDetermineBestCardInspect<TplStrategies: TTplStrategies, ContainsComponentOfTypeAHand> : std::marker::Sync {
     type TStart: std::marker::Sync;
-    fn start_hand(&self, handenumerationpayload: &HandEnumerationPayload, ahand: &EnumMap<EPlayerIndex, SHand>)->Self::TStart;
+    fn start_hand(&self, ahand: &ContainsComponentOfTypeAHand)->Self::TStart;
     fn finish_hand(&self, _start: Self::TStart, _mapcardpayoutstats: &EnumMap<ECard, Option<SPerMinMaxStrategyGeneric<SPayoutStats, TplStrategies>>>) {}
     fn start_card(&self, _start: &Self::TStart, _card: ECard) {}
     fn finish_card(&self, _start: &Self::TStart, _card: ECard) {}
 }
-impl<TplStrategies: TTplStrategies, HandEnumerationPayload> TDetermineBestCardInspect<TplStrategies, HandEnumerationPayload> for () {
+impl<TplStrategies: TTplStrategies, ContainsComponentOfTypeAHand> TDetermineBestCardInspect<TplStrategies, ContainsComponentOfTypeAHand> for () {
     type TStart = ();
-    fn start_hand(&self, _handenumerationpayload: &HandEnumerationPayload, _ahand: &EnumMap<EPlayerIndex, SHand>)->Self::TStart {}
+    fn start_hand(&self, _ahand: &ContainsComponentOfTypeAHand)->Self::TStart {}
 }
 impl<
     TplStrategies: TTplStrategies,
-    HandEnumerationPayload,
+    ContainsComponentOfTypeAHand,
     TStart: std::marker::Sync,
     FnStartHand,
     FnFinishHand,
     FnStartCard,
     FnFinishCard,
-> TDetermineBestCardInspect<TplStrategies, HandEnumerationPayload> for (FnStartHand, FnFinishHand, FnStartCard, FnFinishCard)
+> TDetermineBestCardInspect<TplStrategies, ContainsComponentOfTypeAHand> for (FnStartHand, FnFinishHand, FnStartCard, FnFinishCard)
     where
-        for<'a> FnStartHand: Fn(&'a HandEnumerationPayload, &'a EnumMap<EPlayerIndex, SHand>)->TStart + std::marker::Sync,
+        for<'a> FnStartHand: Fn(&'a ContainsComponentOfTypeAHand)->TStart + std::marker::Sync,
         for<'a> FnFinishHand: Fn(TStart, &'a EnumMap<ECard, Option<SPerMinMaxStrategyGeneric<SPayoutStats, TplStrategies>>>) + std::marker::Sync,
         for<'a> FnStartCard: Fn(&'a TStart, ECard) + std::marker::Sync,
         for<'a> FnFinishCard: Fn(&'a TStart, ECard) + std::marker::Sync,
 {
     type TStart = TStart;
-    fn start_hand(&self, handenumerationpayload: &HandEnumerationPayload, ahand: &EnumMap<EPlayerIndex, SHand>)->Self::TStart {
-        (self.0)(handenumerationpayload, ahand)
+    fn start_hand(&self, ahand: &ContainsComponentOfTypeAHand)->Self::TStart {
+        (self.0)(ahand)
     }
     fn finish_hand(&self, start: Self::TStart, mapcardpayoutstats: &EnumMap<ECard, Option<SPerMinMaxStrategyGeneric<SPayoutStats, TplStrategies>>>) {
         (self.1)(start, mapcardpayoutstats)
@@ -300,12 +300,12 @@ pub fn determine_best_card<
     fn_make_filter: impl Fn(&SStichSequence, &EnumMap<EPlayerIndex, SHand>)->Option<FilterAllowedCards> + std::marker::Sync,
     fn_make_foreachsnapshot: &(dyn Fn(&SStichSequence, &EnumMap<EPlayerIndex, SHand>) -> SMinReachablePayoutBase<'rules, Pruner, TplStrategies, AlphaBetaPruner> + std::marker::Sync),
     fn_snapshotcache: impl Fn(&SRuleStateCacheFixed) -> Option<SnapshotCache> + std::marker::Sync,
-    fn_visualizer: impl Fn(usize, &EnumMap<EPlayerIndex, SHand>, Option<ECard>) -> SnapshotVisualizer + std::marker::Sync,
-    determinebestcardinspect: impl TDetermineBestCardInspect<TplStrategies, /*HandEnumerationPayload*/usize>,
+    fn_visualizer: impl Fn(&ItAHand::Item, Option<ECard>) -> SnapshotVisualizer + std::marker::Sync,
+    determinebestcardinspect: impl TDetermineBestCardInspect<TplStrategies, ItAHand::Item>,
     fn_payout: &(impl Fn(&SStichSequence, &EnumMap<EPlayerIndex, SHand>, isize)->isize + Sync),
 ) -> Result<SDetermineBestCardResult<SPerMinMaxStrategyGeneric<SPayoutStats, TplStrategies>>, SCouldNotGenerateValidHands>
     where
-        ItAHand::Item: ContainsComponentOfType<EnumMap<EPlayerIndex, SHand>, AHandComponentIndex> + Send,
+        ItAHand::Item: ContainsComponentOfType<EnumMap<EPlayerIndex, SHand>, AHandComponentIndex> + Send + Sync,
 {
     let mapcardooutput = Arc::new(Mutex::new(
         // aggregate n_payout per card in some way
@@ -314,13 +314,12 @@ pub fn determine_best_card<
     let ooutput_combined = Arc::new(Mutex::new(None));
     let epi_current = unwrap!(stichseq.current_stich_current_playerindex());
     itahand
-        .enumerate()
         .par_bridge() // TODO can we derive a true parallel iterator?
-        .for_each(|(i_ahand, ahand_)| {
-            let ahand = ahand_.get_component_of_type();
-            let inspectbeforehandresult = determinebestcardinspect.start_hand(&i_ahand, &ahand);
+        .for_each(|ahand_| {
+            let inspectbeforehandresult = determinebestcardinspect.start_hand(&ahand_);
+            let ahand = ahand_.get_component_of_type_ref();
             let mapcardooutput_per_ahand = Arc::new(Mutex::new(ECard::map_from_fn(|_| None)));
-            let foreachsnapshot = fn_make_foreachsnapshot(stichseq, &ahand);
+            let foreachsnapshot = fn_make_foreachsnapshot(stichseq, ahand);
             foreachsnapshot.rules.all_allowed_cards(
                 stichseq,
                 &ahand[epi_current],
@@ -328,10 +327,10 @@ pub fn determine_best_card<
                 .into_par_iter()
                 .for_each(|&card| {
                     determinebestcardinspect.start_card(&inspectbeforehandresult, card);
-                    let foreachsnapshot = fn_make_foreachsnapshot(stichseq, &ahand);
-                    let mut visualizer = fn_visualizer(i_ahand, &ahand, Some(card)); // do before ahand is modified
+                    let foreachsnapshot = fn_make_foreachsnapshot(stichseq, ahand);
+                    let mut visualizer = fn_visualizer(&ahand_, Some(card)); // do before ahand is modified
                     debug_assert!(ahand[epi_current].cards().contains(&card));
-                    assert!(ahand_stichseq_card_count_is_compatible(&ahand, stichseq));
+                    assert!(ahand_stichseq_card_count_is_compatible(ahand, stichseq));
                     let rules = foreachsnapshot.rules;
                     let output = stichseq.clone().zugeben_and_restore_with_hands(&mut ahand.clone(), epi_current, card, rules, |ahand, stichseq| {
                         if ahand.iter().all(|hand| hand.cards().is_empty()) {
@@ -367,7 +366,7 @@ pub fn determine_best_card<
                     if let Some(output) = &mapcardooutput_per_ahand[card] {
                         let payoutstats : SPerMinMaxStrategyGeneric<SPayoutStats, _> = output.map(|mapepin_payout|
                             SPayoutStats::new_1((
-                                fn_payout(stichseq, &ahand, mapepin_payout[foreachsnapshot.epi]),
+                                fn_payout(stichseq, ahand, mapepin_payout[foreachsnapshot.epi]),
                                 mapepin_payout[foreachsnapshot.epi].cmp(&0),
                             ))
                         );
@@ -396,7 +395,7 @@ pub fn determine_best_card<
             );
             let payoutstats_per_hand : SPerMinMaxStrategyGeneric<SPayoutStats, TplStrategies> = output_per_ahand.map(|mapepin_payout|
                 SPayoutStats::new_1((
-                    fn_payout(stichseq, &ahand, mapepin_payout[foreachsnapshot.epi]),
+                    fn_payout(stichseq, ahand, mapepin_payout[foreachsnapshot.epi]),
                     mapepin_payout[foreachsnapshot.epi].cmp(&0),
                 ))
             );
