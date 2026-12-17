@@ -30,7 +30,6 @@ use serde::Serialize;
 use derive_new::new;
 use plain_enum::{PlainEnum, EnumMap};
 use super::handconstraint::*;
-use std::io::IsTerminal;
 use std::sync::{Arc, Mutex};
 use as_num::*;
 
@@ -715,63 +714,71 @@ fn print_payoutstatstable_description<T: std::fmt::Display, TplStrategies: TTplS
     println!();
 }
 
-// TODO? can we make this a fn of SPayoutStatsTable?
 fn print_payoutstatstable<T: std::fmt::Display, TplStrategies: TTplStrategies>(
     payoutstatstable: &SPayoutStatsTable<T, TplStrategies>,
     fn_mark_played: impl Fn(&T)->bool,
-) {
-    // TODO interface should probably output payout interval per card
-    let mut vecstr_id = Vec::new();
-    let mut n_width_id = 0;
-    let slcoutputline = &payoutstatstable.output_lines();
-    for outputline in slcoutputline.iter() {
-        let str_id = outputline.vect.iter()
-            .map(|t| if fn_mark_played(t) {
-                format!("[{t}]")
-            } else {
-                format!("{t}")
-            })
-            .join(" ");
-        assign_gt(&mut n_width_id, str_id.len());
-        vecstr_id.push(str_id);
-    }
-    for (str_id, SOutputLine{vect:_, perminmaxstrategyatplstrf}) in itertools::zip_eq(
-        vecstr_id.iter(),
-        slcoutputline.iter(),
-    ) {
-        print!("{str_id:<n_width_id$}: ");
-        for ((_emmstrategy_atplstrf, atplstrf), (_emmstrategy_aformatinfo, aformatinfo)) in itertools::zip_eq(
-            perminmaxstrategyatplstrf.via_accessors(),
-            payoutstatstable.format_infos().via_accessors(),
-        ) {
-            for ((str_num, f), SFormatInfo{f_min, f_max, n_width}) in itertools::zip_eq(
-                atplstrf.iter(),
-                aformatinfo.iter(),
-            ) {
-                use termcolor::*;
-                let mut stdout = StandardStream::stdout(if std::io::stdout().is_terminal() {
-                    ColorChoice::Auto
-                } else {
-                    ColorChoice::Never
-                });
-                #[allow(clippy::float_cmp)]
-                if f_min!=f_max {
-                    let mut set_color = |color| {
-                        unwrap!(stdout.set_color(ColorSpec::new().set_fg(Some(color))));
-                    };
-                    if f==f_min {
-                        set_color(Color::Red);
-                    } else if f==f_max {
-                        set_color(Color::Green);
-                    }
-                }
-                print!("{str_num:>n_width$}");
-                unwrap!(stdout.reset());
+) -> impl std::fmt::Display {
+    struct SPrintPayoutStatsTable<'table, T, TplStrategies: TTplStrategies, FnMarkPlayed>(
+        &'table SPayoutStatsTable<T, TplStrategies>,
+        FnMarkPlayed,
+    );
+    impl<'table, T: std::fmt::Display, TplStrategies: TTplStrategies, FnMarkPlayed: Fn(&T)->bool> std::fmt::Display for SPrintPayoutStatsTable<'table, T, TplStrategies, FnMarkPlayed> {
+        fn fmt(&self, formatter: &mut std::fmt::Formatter) -> std::fmt::Result {
+            let Self(
+                payoutstatstable,
+                fn_mark_played,
+            ) = self;
+            let slcoutputline = &payoutstatstable.output_lines();
+            // TODO interface should probably output payout interval per card
+            let mut vecstr_id = Vec::new();
+            let mut n_width_id = 0;
+            for outputline in slcoutputline.iter() {
+                let str_id = outputline.vect.iter()
+                    .map(|t| if fn_mark_played(t) {
+                        format!("[{t}]")
+                    } else {
+                        format!("{t}")
+                    })
+                    .join(" ");
+                assign_gt(&mut n_width_id, str_id.len());
+                vecstr_id.push(str_id);
             }
-            print!("   ");
+            for (str_id, SOutputLine{vect:_, perminmaxstrategyatplstrf}) in itertools::zip_eq(
+                vecstr_id.iter(),
+                slcoutputline.iter(),
+            ) {
+                write!(formatter, "{str_id:<n_width_id$}: ")?;
+                for ((_emmstrategy_atplstrf, atplstrf), (_emmstrategy_aformatinfo, aformatinfo)) in itertools::zip_eq(
+                    perminmaxstrategyatplstrf.via_accessors(),
+                    payoutstatstable.format_infos().via_accessors(),
+                ) {
+                    for ((str_num, f), SFormatInfo{f_min, f_max, n_width}) in itertools::zip_eq(
+                        atplstrf.iter(),
+                        aformatinfo.iter(),
+                    ) {
+                        let mut style = console::Style::new();
+                        #[allow(clippy::float_cmp)]
+                        if f_min!=f_max {
+                            if f==f_min {
+                                style = style.red();
+                            } else if f==f_max {
+                                style = style.green();
+                            }
+                        }
+                        write!(formatter, "{}", style.apply_to(format_args!("{str_num:>n_width$}")))?;
+                    }
+                    write!(formatter, "   ")?;
+                }
+                writeln!(formatter)?;
+            }
+            Ok(())
         }
-        println!();
     }
+    SPrintPayoutStatsTable(
+        payoutstatstable,
+        fn_mark_played,
+    )
+
 }
 
 pub fn subcommand(str_subcommand: &'static str) -> clap::Command<'static> {
