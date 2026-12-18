@@ -245,14 +245,14 @@ pub struct SCouldNotGenerateValidHands;
 
 pub trait TDetermineBestCardInspect<TplStrategies: TTplStrategies, ContainsComponentOfTypeAHand> : std::marker::Sync {
     type TStart: std::marker::Sync;
-    fn start_hand(&self, ahand: &ContainsComponentOfTypeAHand)->Self::TStart;
+    fn start_hand(&self, ahand: &ContainsComponentOfTypeAHand, _slccard_allowed: &[ECard])->Self::TStart;
     fn finish_hand(&self, _start: Self::TStart, _mapcardpayoutstats: &EnumMap<ECard, Option<SPerMinMaxStrategyGeneric<SPayoutStats, TplStrategies>>>) {}
     fn start_card(&self, _start: &Self::TStart, _card: ECard) {}
     fn finish_card(&self, _start: &Self::TStart, _card: ECard) {}
 }
 impl<TplStrategies: TTplStrategies, ContainsComponentOfTypeAHand> TDetermineBestCardInspect<TplStrategies, ContainsComponentOfTypeAHand> for () {
     type TStart = ();
-    fn start_hand(&self, _ahand: &ContainsComponentOfTypeAHand)->Self::TStart {}
+    fn start_hand(&self, _ahand: &ContainsComponentOfTypeAHand, _slccard_allowed: &[ECard])->Self::TStart {}
 }
 impl<
     TplStrategies: TTplStrategies,
@@ -264,14 +264,14 @@ impl<
     FnFinishCard,
 > TDetermineBestCardInspect<TplStrategies, ContainsComponentOfTypeAHand> for (FnStartHand, FnFinishHand, FnStartCard, FnFinishCard)
     where
-        for<'a> FnStartHand: Fn(&'a ContainsComponentOfTypeAHand)->TStart + std::marker::Sync,
+        for<'a> FnStartHand: Fn(&'a ContainsComponentOfTypeAHand, &'a [ECard])->TStart + std::marker::Sync,
         for<'a> FnFinishHand: Fn(TStart, &'a EnumMap<ECard, Option<SPerMinMaxStrategyGeneric<SPayoutStats, TplStrategies>>>) + std::marker::Sync,
         for<'a> FnStartCard: Fn(&'a TStart, ECard) + std::marker::Sync,
         for<'a> FnFinishCard: Fn(&'a TStart, ECard) + std::marker::Sync,
 {
     type TStart = TStart;
-    fn start_hand(&self, ahand: &ContainsComponentOfTypeAHand)->Self::TStart {
-        (self.0)(ahand)
+    fn start_hand(&self, ahand: &ContainsComponentOfTypeAHand, slccard_allowed: &[ECard])->Self::TStart {
+        (self.0)(ahand, slccard_allowed)
     }
     fn finish_hand(&self, start: Self::TStart, mapcardpayoutstats: &EnumMap<ECard, Option<SPerMinMaxStrategyGeneric<SPayoutStats, TplStrategies>>>) {
         (self.1)(start, mapcardpayoutstats)
@@ -316,14 +316,15 @@ pub fn determine_best_card<
     itahand
         .par_bridge() // TODO can we derive a true parallel iterator?
         .for_each(|ahand_| {
-            let inspectbeforehandresult = determinebestcardinspect.start_hand(&ahand_);
             let ahand = ahand_.get_component_of_type_ref();
             let mapcardooutput_per_ahand = Arc::new(Mutex::new(ECard::map_from_fn(|_| None)));
             let foreachsnapshot = fn_make_foreachsnapshot(stichseq, ahand);
-            foreachsnapshot.rules.all_allowed_cards(
+            let veccard_allowed = foreachsnapshot.rules.all_allowed_cards(
                 stichseq,
                 &ahand[epi_current],
-            )
+            );
+            let inspectbeforehandresult = determinebestcardinspect.start_hand(&ahand_, &veccard_allowed);
+            veccard_allowed
                 .into_par_iter()
                 .for_each(|&card| {
                     determinebestcardinspect.start_card(&inspectbeforehandresult, card);

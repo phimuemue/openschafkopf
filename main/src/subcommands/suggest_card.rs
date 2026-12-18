@@ -328,9 +328,54 @@ impl TPrint for SDefaultOutputter {
     }
 }
 
+impl SDefaultOutputter {
+    fn with_progress_indicator<R>(&mut self, on_ahand_total: Option<u64>, func: impl FnOnce(&VOutputter, Option<Box<dyn FnMut(bool/*b_ahand_valid*/)+Sync+Send>>)->R) -> R {
+        if let Some(n_ahand_total)=on_ahand_total {
+            let multiprogress = std::mem::DropGuard::new(
+                indicatif::MultiProgress::new(),
+                |multiprogress| unwrap!(multiprogress.clear()),
+            );
+            let progressbar_primary = std::mem::DropGuard::new(
+                multiprogress.add(indicatif::ProgressBar::new_spinner()),
+                |progressbar_primary| progressbar_primary.finish_and_clear(),
+            );
+            let progressbar_primary_clone = progressbar_primary.clone();
+            progressbar_primary.set_style(
+                unwrap!(indicatif::ProgressStyle::with_template("{prefix}\n{msg}"))
+            );
+            func(
+                &VOutputter::ProgressIndicator{
+                    multiprogress: &multiprogress,
+                    progressbar_primary: &progressbar_primary
+                },
+                Some(Box::new({
+                    let mut n_ahand_seen: u64 = 0;
+                    let mut n_ahand_valid: u64 = 0;
+                    move |b_ahand_valid| {
+                        n_ahand_seen += 1;
+                        if b_ahand_valid {
+                            n_ahand_valid += 1;
+                        }
+                        progressbar_primary_clone.set_prefix(format!("{}/{}/{}",
+                            n_ahand_valid,
+                            n_ahand_seen,
+                            n_ahand_total,
+                        ));
+                    }
+                }) as Box<_>),
+            )
+        } else {
+            func(&VOutputter::DefaultOutputter(self), None)
+        }
+    }
+}
+
 enum VOutputter<'outputter> {
     DefaultOutputter(&'outputter SDefaultOutputter),
-    // TODO ProgressIndicator
+    ProgressIndicator{
+        multiprogress: &'outputter indicatif::MultiProgress,
+        progressbar_primary: &'outputter indicatif::ProgressBar,
+    },
 }
 
 impl<'defaultoutputter> TPrint for VOutputter<'defaultoutputter> {
@@ -338,6 +383,11 @@ impl<'defaultoutputter> TPrint for VOutputter<'defaultoutputter> {
         match self {
             VOutputter::DefaultOutputter(defaultoutputter) => {
                 defaultoutputter.print(fmtargs)
+            },
+            VOutputter::ProgressIndicator{multiprogress, ..} => {
+                multiprogress.suspend(|| {
+                    print!("{}", fmtargs);
+                })
             },
         }
     }
@@ -415,8 +465,6 @@ fn with_common_args<FnWithArgs>(
                 assert!(ahand_with_holes[epi].cards().len() <= mapepin_cards_per_hand[epi]);
             }
             macro_rules! forward{($n_ahand_total: expr, $itahand_factory: expr, $fn_take: expr) => {{ // TODORUST generic closures
-                let mut n_ahand_seen = 0;
-                let mut n_ahand_valid = 0;
                 if b_verbose || !b_explicitly_given_single_rules {
                     defaultoutputter.println(format_args!("Rules: {}", SDisplayRules::new(rules, /*b_include_playerindex*/true)));
                 }
@@ -447,49 +495,37 @@ fn with_common_args<FnWithArgs>(
                     (rules.clone(), None)
                 };
                 let rules = &rules;
-                fn_with_args(
-                    Box::new(
-                        #[allow(clippy::redundant_closure_call)]
-                        $fn_take($itahand_factory(
-                            &stichseq,
-                            ahand_with_holes.clone(),
-                            rules,
-                            &expensifiers.vecstoss,
-                            /*fn_inspect*/|b_valid_so_far, ahand| {
-                                        n_ahand_seen += 1;
-                                let b_valid = b_valid_so_far
-                                    && otplconstraintstr.as_ref().map_or(true, |(constraint, _str_constraint)|
-                                        constraint.eval(&stichseq, ahand, rules.clone())
-                                    );
-                                if b_valid {
-                                    n_ahand_valid += 1;
+                defaultoutputter.with_progress_indicator(/*on_ahand_total*/if_then_some!(b_verbose, $n_ahand_total), |outputter, mut ofn_update_progressindicator| {
+                    fn_with_args(
+                        Box::new(
+                            #[allow(clippy::redundant_closure_call)]
+                            $fn_take($itahand_factory(
+                                &stichseq,
+                                ahand_with_holes.clone(),
+                                rules,
+                                &expensifiers.vecstoss,
+                                /*fn_inspect*/|b_valid_so_far, ahand| {
+                                    let b_ahand_valid = b_valid_so_far
+                                        && otplconstraintstr.as_ref().map_or(true, |(constraint, _str_constraint)|
+                                            constraint.eval(&stichseq, ahand, rules.clone())
+                                        );
+                                    if let Some(fn_update_progressindicator) = ofn_update_progressindicator.as_mut() {
+                                        fn_update_progressindicator(b_ahand_valid);
+                                    }
+                                    b_ahand_valid
                                 }
-                                if b_verbose {
-                                    defaultoutputter.println(format_args!("{} {}/{}/{} {}",
-                                        if b_valid {
-                                            '>'
-                                        } else {
-                                            '|'
-                                        },
-                                        n_ahand_valid,
-                                        n_ahand_seen,
-                                        $n_ahand_total,
-                                        display_card_slices(&ahand, rules, " | "),
-                                    ));
-                                }
-                                b_valid
-                            }
-                        ))
-                    ),
-                    (rules, ofn_payout_to_points),
-                    &stichseq,
-                    ocard_played,
-                    &ahand_with_holes,
-                    epi_position,
-                    &expensifiers,
-                    b_verbose,
-                    &VOutputter::DefaultOutputter(&defaultoutputter),
-                )
+                            ))
+                        ),
+                        (rules, ofn_payout_to_points),
+                        &stichseq,
+                        ocard_played,
+                        &ahand_with_holes,
+                        epi_position,
+                        &expensifiers,
+                        b_verbose,
+                        &outputter,
+                    )
+                })
             }}}
             let n_ahand_total = {
                 let mut n_cards_unknown = mapepin_cards_per_hand.iter().sum::<usize>()
@@ -517,13 +553,13 @@ fn with_common_args<FnWithArgs>(
                         }
                         forward!(n_ahand_total, internal_all_possible_hands, |itahand| itahand)
                     } else {
-                        forward!(n_samples, internal_forever_rand_hands, |itahand| Iterator::take(itahand, *n_samples))
+                        forward!(n_samples.as_num::<u64>(), internal_forever_rand_hands, |itahand| Iterator::take(itahand, *n_samples))
                     }
                 },
                 (VChooseItAhand::Sample(n_samples, Some(n_pool)), Some(epi_active)) => {
                     // TODO similar logic if n_ahand_total <= n_samples resp. n_pool?
                     forward!(
-                        *n_samples,
+                        n_samples.as_num::<u64>(),
                         internal_forever_rand_hands,
                         |itahand_pool| {
                             Iterator::take(itahand_pool, *n_pool)
@@ -1042,16 +1078,6 @@ fn run_internal<
 {
     let inspectionstatistics = Arc::new(Mutex::new(SInspectionStatistics::new(slcconstraint, stichseq, rules)));
     let ovecinterimres_verbose = if_then_some!(b_verbose, Arc::new(Mutex::new(Vec::<SInterimResult<TplStrategies>>::new())));
-    let inspect_card = |b_before, tpliahand: &(usize, EnumMap<EPlayerIndex,_>), card| {
-        if b_verbose {
-            outputter.println(format_args!(" {} {} ({}): {}",
-                if b_before {'>'} else {'<'},
-                tpliahand.0+1, // TODO use same hand counters as in common_given_game
-                card,
-                display_card_slices(&tpliahand.1, rules, " | "),
-            ));
-        }
-    };
     let determinebestcardresult = determine_best_card(
         stichseq,
         itahand.enumerate(),
@@ -1065,14 +1091,31 @@ fn run_internal<
         fn_snapshotcache,
         fn_visualizer,
         /*determinebestcardinspect*/(
-            /*FnStartHand*/|(i_ahand, ahand): &(usize, EnumMap<EPlayerIndex, SHand>)| -> (usize, EnumMap<EPlayerIndex, SHand>) {
-                (*i_ahand, ahand.clone())
+            /*FnStartHand*/|(i_ahand, ahand): &(usize, EnumMap<EPlayerIndex, SHand>), slccard_allowed: &[_]| -> (usize, EnumMap<EPlayerIndex, SHand>, _) {
+                (
+                    *i_ahand,
+                    ahand.clone(),
+                    match &outputter {
+                        VOutputter::DefaultOutputter(_defaultoutputter) => {None},
+                        VOutputter::ProgressIndicator{multiprogress,..} => {
+                            let progressbar = multiprogress.add(indicatif::ProgressBar::new(slccard_allowed.len().as_num::<u64>()));
+                            progressbar.set_style(unwrap!(indicatif::ProgressStyle::with_template(
+                                &format!("{}: {} {{bar}}", i_ahand, display_card_slices(ahand, rules, "  "))
+                            )));
+                            progressbar.tick();
+                            Some(progressbar)
+                        }
+                    }
+                )
             },
-            /*FnFinishHand*/|tpliahand: (_, EnumMap<EPlayerIndex, SHand>), mapcardopayoutstats: &EnumMap<ECard, Option<SPerMinMaxStrategyGeneric<SPayoutStats, TplStrategies>>>| {
+            /*FnFinishHand*/|tpliahandoprogressbar: (_, EnumMap<EPlayerIndex, SHand>, Option<indicatif::ProgressBar>), mapcardopayoutstats: &EnumMap<ECard, Option<SPerMinMaxStrategyGeneric<SPayoutStats, TplStrategies>>>| {
                 unwrap!(inspectionstatistics.lock()).update_inspection_statistics(
-                    &tpliahand.1,
+                    &tpliahandoprogressbar.1,
                     // TODO respect mapcardopayoutstats
                 );
+                if let Some(progressbar) = tpliahandoprogressbar.2.as_ref() {
+                    progressbar.finish_and_clear();
+                }
                 if let Some(ref vecinterimres) = ovecinterimres_verbose {
                     let fn_cmp_interim_result = |lhs: &SInterimResult<TplStrategies>, rhs: &SInterimResult<TplStrategies>| {
                         rhs.payoutstats.compare_canonical(&lhs.payoutstats)
@@ -1112,35 +1155,44 @@ fn run_internal<
                     } else {
                         assert!(vecinterimres.is_sorted_by(fn_cmp_to_fn_le(fn_cmp_interim_result)));
                     }
-                    outputter.print(
-                        format_args!("{}", print_payoutstatstable(
-                            &internal_table(
-                                vecinterimres.iter()
-                                    .map(|SInterimResult{ornkchg, card, payoutstats}| (
-                                        format!("{} {}",
-                                            match ornkchg {
-                                                None => "".to_string(),
-                                                Some(VRankChange::Change(ELoHi::Lo)) => "^".to_string(),
-                                                Some(VRankChange::Equal(n_iterations)) => format!("=({n_iterations})"),
-                                                Some(VRankChange::Change(ELoHi::Hi)) => "v".to_string(),
-                                            },
-                                            card,
-                                        ),
-                                        payoutstats,
-                                    ))
-                                    .collect(),
-                                /*b_group*/false,
-                            ),
-                            /*fn_mark_played*/|_str_card| false, // TODO Mark played card in intermediate result
-                        ))
-                    );
+                    let payoutstatstable_interimres = internal_table(
+                        vecinterimres.iter()
+                            .map(|SInterimResult{ornkchg, card, payoutstats}| (
+                                format!("{} {}",
+                                    match ornkchg {
+                                        None => "".to_string(),
+                                        Some(VRankChange::Change(ELoHi::Lo)) => "^".to_string(),
+                                        Some(VRankChange::Equal(n_iterations)) => format!("=({n_iterations})"),
+                                        Some(VRankChange::Change(ELoHi::Hi)) => "v".to_string(),
+                                    },
+                                    card,
+                                ),
+                                payoutstats,
+                            ))
+                            .collect(),
+                        /*b_group*/false,
+                    ); 
+                    let fmtargs_vecinterimres = format_args!("{}", print_payoutstatstable(
+                        &payoutstatstable_interimres,
+                        /*fn_mark_played*/|_str_card| false, // TODO Mark played card in intermediate result
+                    ));
+                    match &outputter {
+                        VOutputter::DefaultOutputter(defaultoutputter) => {
+                            defaultoutputter.println(fmtargs_vecinterimres);
+                        },
+                        VOutputter::ProgressIndicator{progressbar_primary,..} => {
+                            progressbar_primary.set_message(fmtargs_vecinterimres.to_string());
+                        },
+                    }
                 }
             },
-            /*FnStartCard*/|tpliahand: &(usize, EnumMap<_,_>), card| {
-                inspect_card(/*b_before*/true, tpliahand, card);
+            /*FnStartCard*/|_tpliahandoprogressbar: &(usize, EnumMap<_,_>, _), _card| {
+                // TODO? Do something here? Indicate that card is started?
             },
-            /*FnFinishCard*/|tpliahand: &(usize, EnumMap<_,_>), card| {
-                inspect_card(/*b_before*/false, tpliahand, card);
+            /*FnFinishCard*/|tpliahandoprogressbar: &(usize, EnumMap<_,_>, Option<indicatif::ProgressBar>), _card| {
+                if let Some(progressbar) = tpliahandoprogressbar.2.as_ref() {
+                    progressbar.inc(1);
+                }
             },
         ),
         fn_payout,
