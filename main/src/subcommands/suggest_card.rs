@@ -310,7 +310,7 @@ fn for_each_game_situation(
     Ok(())
 }
 
-pub fn with_common_args<FnWithArgs>(
+fn with_common_args<FnWithArgs>(
     clapmatches: &clap::ArgMatches,
     mut fn_with_args: FnWithArgs,
 ) -> Result<(), Error>
