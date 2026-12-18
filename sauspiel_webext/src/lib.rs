@@ -587,8 +587,8 @@ pub fn analyze_spielbericht() { // "Spielbericht" as sometimes referred to by Sa
         /*fn_gameannouncement*/|_, ogameannouncement, node_gameannouncement| (ogameannouncement.clone(), node_gameannouncement),
         /*fn_determinerules_step*/|epi, oeobslcschlagoefarbe_trumpf, SWebsysElement(node_determinerules)| SDetermineRulesStep {
             epi,
-            resslcschlag_trumpf: oeobslcschlagoefarbe_trumpf.clone().and_then(EitherOrBoth::left).ok_or(()),
-            resoefarbe_trumpf: oeobslcschlagoefarbe_trumpf.clone().and_then(EitherOrBoth::right).ok_or(()),
+            resslcschlag_trumpf: oeobslcschlagoefarbe_trumpf.and_then(EitherOrBoth::left).ok_or(()),
+            resoefarbe_trumpf: oeobslcschlagoefarbe_trumpf.and_then(EitherOrBoth::right).ok_or(()),
             node_determinerules,
         },
         /*fn_before_play_card*/|game, card, epi, element_played_card| {
