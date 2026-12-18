@@ -543,7 +543,7 @@ fn print_table<'tableline>(
     }
 }
 
-pub fn print_card_distribution_statistics(
+fn print_card_distribution_statistics(
     stichseq: &SStichSequence,
     rules: &SRules,
     mapcardsetepi_distribution: &EnumMap<ECard, EnumSet<EPlayerIndex>>,
